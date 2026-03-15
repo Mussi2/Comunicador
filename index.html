@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comunicador Alpha</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root {
+            --bg-color: #050505; --accent-color: #00ff88; --glass-bg: rgba(255, 255, 255, 0.08);
+            --text-main: #ffffff; --text-dim: #666666; --card-border: rgba(255, 255, 255, 0.1);
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; padding: 0; font-family: 'Inter', sans-serif; background-color: var(--bg-color); color: var(--text-main); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+        
+        .screen { display: none; flex: 1; padding: 20px; flex-direction: column; align-items: center; animation: fadeIn 0.3s ease; }
+        .active { display: flex; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        
+        h2 { font-weight: 300; letter-spacing: 2px; font-size: 0.8rem; margin: 15px 0; color: var(--text-dim); text-transform: uppercase; }
+
+        /* RÁDIO */
+        .call-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; width: 100%; max-width: 400px; }
+        .user-card { background: var(--glass-bg); border: 1px solid var(--card-border); border-radius: 24px; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        .avatar { width: 60px; height: 60px; background: #1a1a1a; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; font-size: 1.2rem; }
+        .controls { margin-top: auto; margin-bottom: 110px; display: flex; gap: 20px; }
+        .btn-action { width: 65px; height: 65px; border-radius: 50%; border: none; background: var(--glass-bg); color: white; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; transition: 0.3s; }
+        .btn-action.on { background: var(--accent-color); color: black; box-shadow: 0 0 20px var(--accent-color); }
+
+        /* CHAT */
+        .chat-container { width: 100%; max-width: 400px; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-bottom: 100px; }
+        .msg { padding: 12px; border-radius: 18px; max-width: 85%; font-size: 0.9rem; line-height: 1.4; }
+        .sent { background: var(--accent-color); color: black; align-self: flex-end; border-bottom-right-radius: 4px; }
+        .received { background: var(--glass-bg); align-self: flex-start; border-bottom-left-radius: 4px; }
+        .chat-input-area { position: fixed; bottom: 105px; width: 90%; max-width: 400px; display: flex; gap: 10px; padding: 10px 0; background: var(--bg-color); z-index: 10; }
+        input { flex: 1; background: var(--glass-bg); border: 1px solid var(--card-border); padding: 15px; border-radius: 25px; color: white; outline: none; }
+
+        /* MAPA */
+        #map-element { width: 100%; height: 65vh; border-radius: 25px; border: 1px solid var(--card-border); z-index: 1; }
+
+        /* NAV DOCK */
+        .nav-dock { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); width: 85%; max-width: 380px; background: rgba(15, 15, 15, 0.95); backdrop-filter: blur(20px); border: 1px solid var(--card-border); border-radius: 40px; padding: 15px; display: flex; justify-content: space-around; z-index: 1000; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        .nav-item { color: var(--text-dim); font-size: 1.4rem; transition: 0.3s; }
+        .active-link { color: var(--accent-color); transform: translateY(-3px); }
+    </style>
+</head>
+<body>
+
+    <div id="radio" class="screen active">
+        <h2>Frequência Alpha</h2>
+        <div class="call-grid">
+            <div class="user-card" id="local-user-card">
+                <div class="avatar"><i class="fas fa-user"></i></div>
+                <span>Você</span>
+            </div>
+        </div>
+        <div class="controls">
+            <button id="btn-mic" class="btn-action" onclick="window.toggleMic()"><i class="fas fa-microphone-slash"></i></button>
+            <button id="btn-radio" class="btn-action" onclick="window.toggleRadio()"><i class="fas fa-power-off"></i></button>
+        </div>
+    </div>
+
+    <div id="chat" class="screen">
+        <h2>Mensagens</h2>
+        <div class="chat-container" id="chat-messages"></div>
+        <div class="chat-input-area">
+            <input type="text" id="chat-input" placeholder="Escreva algo...">
+            <button onclick="window.sendMsg()" style="background: var(--accent-color); border: none; width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center;"><i class="fas fa-paper-plane"></i></button>
+        </div>
+    </div>
+
+    <div id="map" class="screen">
+        <h2>Localizador de Squad</h2>
+        <div id="map-element"></div>
+    </div>
+
+    <nav class="nav-dock">
+        <div class="nav-item active-link" onclick="window.tab('radio', this)"><i class="fas fa-broadcast-tower"></i></div>
+        <div class="nav-item" onclick="window.tab('chat', this)"><i class="fas fa-comments"></i></div>
+        <div class="nav-item" onclick="window.tab('map', this)"><i class="fas fa-street-view"></i></div>
+    </nav>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://download.agora.io/sdk/release/AgoraRTC_N-4.11.0.js"></script>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-app.js";
+        import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDVUXl0k-2LNPtwwL60AumQa32M2y6lF8Q",
+            authDomain: "comunicador-2152b.firebaseapp.com",
+            projectId: "comunicador-2152b",
+            appId: "1:1025439514663:web:4477e962be87fcf0de8e02"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const userId = "User_" + Math.floor(Math.random() * 9000); // Identificador único nesta sessão
+
+        let leafletMap, myMarker;
+        let markers = {};
+        const AGORA_ID = "e212add3a5e94bf1afca74b766845c1a";
+        let rtc = { client: null, localAudioTrack: null };
+
+        // --- FUNÇÕES DE NAVEGAÇÃO ---
+        window.tab = (id, el) => {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active-link'));
+            el.classList.add('active-link');
+            if(id === 'map') setTimeout(window.initMap, 200);
+        };
+
+        // --- LÓGICA DO MAPA ---
+        window.initMap = () => {
+            if (leafletMap) return;
+            leafletMap = L.map('map-element').setView([0, 0], 2);
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png').addTo(leafletMap);
+
+            navigator.geolocation.getCurrentPosition((pos) => {
+                const { latitude, longitude } = pos.coords;
+                leafletMap.setView([latitude, longitude], 16);
+                window.startTracking();
+            }, (err) => alert("GPS Bloqueado. Ative a localização no Brave."), { enableHighAccuracy: true });
+        };
+
+        window.startTracking = () => {
+            navigator.geolocation.watchPosition(async (pos) => {
+                const { latitude, longitude } = pos.coords;
+                
+                await setDoc(doc(db, "locations", userId), {
+                    lat: latitude, lng: longitude, user: "Gabriel", time: serverTimestamp()
+                });
+
+                if (!myMarker) {
+                    myMarker = L.circleMarker([latitude, longitude], { color: '#00ff88', radius: 8, fillOpacity: 0.9 }).addTo(leafletMap).bindPopup("Você");
+                } else {
+                    myMarker.setLatLng([latitude, longitude]);
+                }
+            }, null, { enableHighAccuracy: true });
+
+            onSnapshot(collection(db, "locations"), (snap) => {
+                snap.forEach((d) => {
+                    if (d.id === userId) return;
+                    const data = d.data();
+                    if (markers[d.id]) markers[d.id].setLatLng([data.lat, data.lng]);
+                    else markers[d.id] = L.marker([data.lat, data.lng]).addTo(leafletMap).bindPopup(data.user);
+                });
+            });
+        };
+
+        // --- LÓGICA DO CHAT ---
+        window.sendMsg = async () => {
+            const input = document.getElementById('chat-input');
+            if(!input.value) return;
+            await addDoc(collection(db, "mensagens"), { text: input.value, user: "Gabriel", createdAt: serverTimestamp() });
+            input.value = "";
+        };
+
+        onSnapshot(query(collection(db, "mensagens"), orderBy("createdAt", "asc")), (snap) => {
+            const container = document.getElementById('chat-messages');
+            container.innerHTML = "";
+            snap.forEach(d => {
+                const data = d.data();
+                const div = document.createElement('div');
+                div.className = `msg ${data.user === 'Gabriel' ? 'sent' : 'received'}`;
+                div.innerHTML = `<b>${data.user}:</b> ${data.text}`;
+                container.appendChild(div);
+            });
+            container.scrollTop = container.scrollHeight;
+        });
+
+        // --- LÓGICA DO RÁDIO (MELHORADA) ---
+        window.toggleRadio = async () => {
+            const btn = document.getElementById('btn-radio');
+            if (!rtc.client) {
+                try {
+                    rtc.client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
+                    await rtc.client.join(AGORA_ID, "sala_principal", null);
+                    
+                    rtc.localAudioTrack = await AgoraRTC.createMicrophoneAudioTrack();
+                    await rtc.client.publish([rtc.localAudioTrack]);
+                    
+                    btn.classList.add('on');
+                    btn.innerHTML = '<i class="fas fa-microphone"></i>';
+                    
+                    rtc.client.on("user-published", async (user, mediaType) => {
+                        await rtc.client.subscribe(user, mediaType);
+                        if (mediaType === "audio") user.audioTrack.play();
+                    });
+                } catch (e) {
+                    alert("Erro de Microfone: Clique no cadeado na barra de endereços do Brave e mude o Microfone para 'PERMITIR'.");
+                }
+            } else {
+                if(rtc.localAudioTrack) { rtc.localAudioTrack.close(); rtc.localAudioTrack.stop(); }
+                await rtc.client.leave();
+                rtc.client = null;
+                btn.classList.remove('on');
+                btn.innerHTML = '<i class="fas fa-power-off"></i>';
+            }
+        };
+
+        window.toggleMic = () => {
+            if(!rtc.localAudioTrack) return alert("Ligue o rádio primeiro!");
+            const muted = rtc.localAudioTrack.muted;
+            rtc.localAudioTrack.setMuted(!muted);
+            document.getElementById('btn-mic').innerHTML = !muted ? '<i class="fas fa-microphone-slash"></i>' : '<i class="fas fa-microphone"></i>';
+            document.getElementById('btn-mic').classList.toggle('on', !muted);
+        };
+    </script>
+</body>
+</html>
